@@ -1,0 +1,22 @@
+[package]
+name = "taktak"
+version = "1.0.0"
+description = "Open-source cross-platform mechanical keyboard sound simulator"
+authors = ["TakTak Contributors"]
+edition = "2021"
+license = "MIT"
+
+[lib]
+name = "taktak_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rodio = { version = "0.20", default-features = false, features = ["wav", "vorbis"] }
+rdev = "0.5"
+rand = "0.8"
