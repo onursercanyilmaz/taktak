@@ -155,7 +155,7 @@ export function App() {
             <div className="flex items-center gap-1.5">
               <h1 className="text-[16px] font-bold tracking-tight text-white">TakTak</h1>
               <span className="rounded bg-amber-500/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold text-amber-300">
-                v1.1.2
+                v1.1.3
               </span>
             </div>
             <p className="text-[11px] text-zinc-400">{t(lang, 'subtitle')}</p>

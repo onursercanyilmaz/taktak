@@ -12,53 +12,77 @@ struct AppState {
     engine: Arc<SoundEngine>,
 }
 
-fn sync_sparks_window(app: &tauri::AppHandle, enabled: bool) {
-    if let Some(win) = app.get_webview_window("sparks") {
-        if enabled {
-            let _ = win.show();
-            let _ = win.set_ignore_cursor_events(true);
-        } else {
-            let _ = win.hide();
+fn sync_sparks_windows(app: &tauri::AppHandle, enabled: bool) {
+    for (label, win) in app.webview_windows() {
+        if label.starts_with("sparks-") {
+            if enabled {
+                let _ = win.show();
+                let _ = win.set_ignore_cursor_events(true);
+            } else {
+                let _ = win.hide();
+            }
         }
     }
 }
 
-fn create_sparks_overlay(app: &tauri::AppHandle) {
-    let monitor = app.primary_monitor().ok().flatten();
-    let (mx, my, mw, mh) = if let Some(m) = monitor {
+fn create_sparks_overlays(app: &tauri::AppHandle) {
+    let monitors = app.available_monitors().unwrap_or_default();
+    if monitors.is_empty() {
+        if let Ok(win) = WebviewWindowBuilder::new(
+            app,
+            "sparks-0",
+            WebviewUrl::App("index.html?mode=sparks".into()),
+        )
+        .title("TakTak Sparks Overlay")
+        .position(0.0, 0.0)
+        .inner_size(1920.0, 1080.0)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .shadow(false)
+        .resizable(false)
+        .focused(false)
+        .focusable(false)
+        .visible(true)
+        .build()
+        {
+            let _ = win.set_ignore_cursor_events(true);
+        }
+        return;
+    }
+
+    for (idx, m) in monitors.iter().enumerate() {
         let p = m.position();
         let s = m.size();
         let scale = m.scale_factor();
-        (
-            p.x as f64 / scale,
-            p.y as f64 / scale,
-            s.width as f64 / scale,
-            s.height as f64 / scale,
-        )
-    } else {
-        (0.0, 0.0, 1920.0, 1080.0)
-    };
+        let mx = p.x as f64 / scale;
+        let my = p.y as f64 / scale;
+        let mw = s.width as f64 / scale;
+        let mh = s.height as f64 / scale;
+        let label = format!("sparks-{idx}");
 
-    if let Ok(win) = WebviewWindowBuilder::new(
-        app,
-        "sparks",
-        WebviewUrl::App("index.html?mode=sparks".into()),
-    )
-    .title("TakTak Sparks Overlay")
-    .position(mx, my)
-    .inner_size(mw, mh)
-    .decorations(false)
-    .transparent(true)
-    .always_on_top(true)
-    .skip_taskbar(true)
-    .shadow(false)
-    .resizable(false)
-    .focused(false)
-    .focusable(false)
-    .visible(true)
-    .build()
-    {
-        let _ = win.set_ignore_cursor_events(true);
+        if let Ok(win) = WebviewWindowBuilder::new(
+            app,
+            label,
+            WebviewUrl::App("index.html?mode=sparks".into()),
+        )
+        .title("TakTak Sparks Overlay")
+        .position(mx, my)
+        .inner_size(mw, mh)
+        .decorations(false)
+        .transparent(true)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .shadow(false)
+        .resizable(false)
+        .focused(false)
+        .focusable(false)
+        .visible(true)
+        .build()
+        {
+            let _ = win.set_ignore_cursor_events(true);
+        }
     }
 }
 
@@ -112,7 +136,7 @@ fn set_effects_enabled(
         cfg.effects_enabled = enabled;
         cfg.clone()
     };
-    sync_sparks_window(&app, enabled);
+    sync_sparks_windows(&app, enabled);
     next
 }
 
@@ -140,14 +164,15 @@ fn trigger_test_spark(app: tauri::AppHandle, state: State<'_, AppState>) {
         let cfg = state.engine.config.lock().unwrap();
         (cfg.effect_style.clone(), cfg.effect_intensity)
     };
+    let (label, nx, ny) = listener::resolve_cursor_target(&app);
     let _ = app.emit_to(
-        "sparks",
+        label.as_str(),
         "taktak://spark",
         listener::SparkPayload {
             style,
             intensity,
-            nx: 0.5,
-            ny: 0.58,
+            nx,
+            ny,
             is_special: true,
         },
     );
@@ -202,7 +227,7 @@ pub fn run() {
             let sounds_dir = resolve_sounds_dir(app);
             let engine = Arc::new(SoundEngine::new(sounds_dir));
 
-            create_sparks_overlay(&app.handle());
+            create_sparks_overlays(&app.handle());
             listener::spawn_global_listener(Arc::clone(&engine), app.handle().clone());
 
             app.manage(AppState {
@@ -233,7 +258,7 @@ pub fn run() {
                             cfg.effects_enabled = !cfg.effects_enabled;
                             cfg.effects_enabled
                         };
-                        sync_sparks_window(app, next_fx);
+                        sync_sparks_windows(app, next_fx);
                     }
                     "show" => {
                         if let Some(window) = app.get_webview_window("main") {
@@ -272,7 +297,6 @@ pub fn run() {
             }
 
             let tray = tray_builder.build(app)?;
-            // Keep tray icon handle alive for the lifetime of the app
             app.manage(tray);
 
             Ok(())

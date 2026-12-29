@@ -25,8 +25,9 @@ interface Bolt {
   points: Array<{ x: number; y: number }>;
 }
 
-const MAX_PARTICLES = 240;
-const MAX_BOLTS = 14;
+const MAX_PARTICLES = 220;
+const MAX_BOLTS = 12;
+const MIN_FRAME_MS = 20; // ~48 FPS cap keeps CPU/GPU ultra smooth on multi-monitor overlays
 const FIRE_COLORS = ['#fff7d6', '#fde047', '#fbbf24', '#fb923c', '#f97316', '#ef4444'];
 const ELECTRIC_COLORS = ['#f0f9ff', '#bae6fd', '#38bdf8', '#60a5fa', '#818cf8'];
 const NEON_COLORS = ['#f472b6', '#c084fc', '#38bdf8', '#34d399', '#facc15', '#fb7185'];
@@ -145,26 +146,29 @@ export class SparksEngine {
     const count = Math.min(34, Math.round((style === 'electric' ? 12 : 16) * scale));
 
     if (style === 'fire') {
-      const sparkCount = Math.min(36, Math.round((isSpecial ? 26 : 18) * scale));
+      const sparkCount = Math.min(34, Math.round((isSpecial ? 26 : 19) * scale));
       for (let i = 0; i < sparkCount; i++) {
         const p = this.alloc();
-        // Mostly upward cone with occasional sideways fly-off sparks
-        const wide = i % 5 === 0;
-        const angle = -Math.PI / 2 + (Math.random() - 0.5) * (wide ? 2.6 : 1.55);
-        const speed = (wide ? 170 + Math.random() * 260 : 120 + Math.random() * 340) * scale;
+        // Wide explosive scatter: 70% wide fan / upward, 30% full 360 fly-off embers
+        const fullScatter = i % 3 === 0;
+        const angle = fullScatter
+          ? Math.random() * Math.PI * 2
+          : -Math.PI / 2 + (Math.random() - 0.5) * 2.75;
+        const speed = (fullScatter
+          ? 240 + Math.random() * 380
+          : 210 + Math.random() * 440) * scale;
         p.active = true;
         p.kind = 'fireSpark';
-        p.x = cx + (Math.random() - 0.5) * 14;
-        p.y = cy + (Math.random() - 0.5) * 6;
+        p.x = cx + (Math.random() - 0.5) * 22;
+        p.y = cy + (Math.random() - 0.5) * 14;
         p.vx = Math.cos(angle) * speed;
         p.vy = Math.sin(angle) * speed;
-        p.size = (0.9 + Math.random() * 1.45) * Math.min(1.3, scale * 0.9);
-        p.maxLife = 0.28 + Math.random() * 0.48;
+        p.size = (1.1 + Math.random() * 1.8) * Math.min(1.35, scale * 0.92);
+        p.maxLife = 0.36 + Math.random() * 0.56;
         p.life = p.maxLife;
-        // Lighter gravity + air drag + gentle flicker sway = natural campfire sparks
-        p.gravity = wide ? 440 + Math.random() * 180 : 190 + Math.random() * 210;
-        p.drag = 0.94 + Math.random() * 0.035;
-        p.sway = (Math.random() - 0.5) * 90;
+        p.gravity = fullScatter ? 380 + Math.random() * 200 : 210 + Math.random() * 200;
+        p.drag = 0.935 + Math.random() * 0.035;
+        p.sway = (Math.random() - 0.5) * 140;
         p.phase = Math.random() * Math.PI * 2;
         p.color = pick(FIRE_COLORS);
         p.glow = '#f97316';
@@ -286,7 +290,12 @@ export class SparksEngine {
   }
 
   private loop = (ts: number): void => {
-    const dt = Math.min(0.05, Math.max(0.001, (ts - this.lastTs) / 1000));
+    const elapsedMs = ts - this.lastTs;
+    if (elapsedMs < MIN_FRAME_MS) {
+      this.rafId = requestAnimationFrame(this.loop);
+      return;
+    }
+    const dt = Math.min(0.05, Math.max(0.001, elapsedMs / 1000));
     this.lastTs = ts;
 
     const w = window.innerWidth || 1280;
@@ -367,37 +376,29 @@ export class SparksEngine {
         p.y += p.vy * dt;
 
         // Color cools from white-yellow -> gold -> orange -> deep ember red
-        const tailColor = t > 0.72 ? '#f59e0b' : t > 0.42 ? '#ea580c' : '#9a3412';
-        const tipColor = t > 0.78 ? '#fffbeb' : t > 0.5 ? '#fde047' : t > 0.25 ? '#fb923c' : '#dc2626';
-        const trail = 0.036 + 0.02 * t;
+        const tailColor = t > 0.7 ? '#f59e0b' : t > 0.38 ? '#ea580c' : '#9a3412';
+        const tipColor = t > 0.72 ? '#fffbeb' : t > 0.45 ? '#fde047' : '#fb923c';
+        const trail = 0.044 + 0.024 * t;
         const tx = p.x - p.vx * trail;
         const ty = p.y - p.vy * trail;
 
         ctx.lineCap = 'round';
-        // Soft fiery outer trail
-        ctx.globalAlpha = t * 0.34;
+        // Fast 2-stroke fiery trail (33% fewer draw calls than 3-pass)
+        ctx.globalAlpha = t * 0.42;
         ctx.strokeStyle = tailColor;
-        ctx.lineWidth = p.size * 2.5 * Math.max(0.45, t);
+        ctx.lineWidth = p.size * 2.2 * Math.max(0.5, t);
         ctx.beginPath();
         ctx.moveTo(tx, ty);
         ctx.lineTo(p.x, p.y);
         ctx.stroke();
 
-        // Crisp hot inner spark needle
         ctx.globalAlpha = Math.min(1, t * 1.15);
         ctx.strokeStyle = tipColor;
-        ctx.lineWidth = Math.max(0.7, p.size * (0.4 + 0.6 * t));
+        ctx.lineWidth = Math.max(0.85, p.size * (0.45 + 0.55 * t));
         ctx.beginPath();
-        ctx.moveTo(tx + (p.x - tx) * 0.35, ty + (p.y - ty) * 0.35);
+        ctx.moveTo(tx + (p.x - tx) * 0.4, ty + (p.y - ty) * 0.4);
         ctx.lineTo(p.x, p.y);
         ctx.stroke();
-
-        // Tiny incandescent tip dot
-        ctx.fillStyle = '#fffbeb';
-        ctx.globalAlpha = t * 0.9;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, Math.max(0.55, p.size * 0.58 * t), 0, Math.PI * 2);
-        ctx.fill();
       } else {
         p.x += p.vx * dt;
         p.y += p.vy * dt;

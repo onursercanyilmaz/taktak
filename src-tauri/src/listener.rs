@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter};
 pub struct SparkPayload {
     pub style: String,
     pub intensity: f32,
-    /// Optional normalized cursor position (0.0..1.0) on primary monitor.
+    /// Normalized cursor position (0.0..1.0) on the target monitor.
     /// Never contains any typed character or text.
     pub nx: f64,
     pub ny: f64,
@@ -27,6 +27,31 @@ fn key_to_sprite_name(key: Key) -> String {
 
 fn is_power_key(key: &Key) -> bool {
     matches!(key, Key::Return | Key::Space | Key::Backspace)
+}
+
+/// Returns `(overlay_label, normalized_x, normalized_y)` for whichever monitor currently holds the cursor.
+pub fn resolve_cursor_target(app: &AppHandle) -> (String, f64, f64) {
+    if let Ok(monitors) = app.available_monitors() {
+        if let Ok(pos) = app.cursor_position() {
+            for (idx, mon) in monitors.iter().enumerate() {
+                let origin = mon.position();
+                let size = mon.size();
+                let min_x = origin.x as f64;
+                let min_y = origin.y as f64;
+                let max_x = min_x + size.width as f64;
+                let max_y = min_y + size.height as f64;
+                if pos.x >= min_x && pos.x < max_x && pos.y >= min_y && pos.y < max_y {
+                    let nx = ((pos.x - min_x) / size.width.max(1) as f64).clamp(0.08, 0.92);
+                    let ny = ((pos.y - min_y) / size.height.max(1) as f64).clamp(0.10, 0.90);
+                    return (format!("sparks-{idx}"), nx, ny);
+                }
+            }
+        }
+        if !monitors.is_empty() {
+            return ("sparks-0".to_string(), 0.5, 0.62);
+        }
+    }
+    ("sparks-0".to_string(), 0.5, 0.62)
 }
 
 pub fn spawn_global_listener(engine: Arc<SoundEngine>, app_handle: AppHandle) {
@@ -51,7 +76,7 @@ pub fn spawn_global_listener(engine: Arc<SoundEngine>, app_handle: AppHandle) {
                     if is_fresh {
                         engine.trigger(key_to_sprite_name(key), false);
 
-                        // Throttle spark emission to ~40 Hz max so rapid typing stays silky smooth.
+                        // Throttle IPC emission cleanly (~28 Hz max) to prevent WebView2 stutter.
                         let (fx_on, style, intensity) = {
                             let cfg = engine.config.lock().unwrap();
                             (
@@ -60,26 +85,11 @@ pub fn spawn_global_listener(engine: Arc<SoundEngine>, app_handle: AppHandle) {
                                 cfg.effect_intensity,
                             )
                         };
-                        if fx_on && now.duration_since(last_spark) >= Duration::from_millis(24) {
+                        if fx_on && now.duration_since(last_spark) >= Duration::from_millis(36) {
                             last_spark = now;
-                            let (nx, ny) = match app_handle
-                                .cursor_position()
-                                .ok()
-                                .zip(app_handle.primary_monitor().ok().flatten())
-                            {
-                                Some((pos, mon)) => {
-                                    let size = mon.size();
-                                    let origin = mon.position();
-                                    let x = ((pos.x - origin.x as f64) / size.width.max(1) as f64)
-                                        .clamp(0.06, 0.94);
-                                    let y = ((pos.y - origin.y as f64) / size.height.max(1) as f64)
-                                        .clamp(0.10, 0.92);
-                                    (x, y)
-                                }
-                                None => (0.5, 0.62),
-                            };
+                            let (label, nx, ny) = resolve_cursor_target(&app_handle);
                             let _ = app_handle.emit_to(
-                                "sparks",
+                                label.as_str(),
                                 "taktak://spark",
                                 SparkPayload {
                                     style,
