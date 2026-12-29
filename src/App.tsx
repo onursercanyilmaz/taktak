@@ -14,6 +14,7 @@ import {
 import { t } from './i18n/translations';
 import { SwitchCard } from './components/SwitchCard';
 import { TypingArena } from './components/TypingArena';
+import { UpdateBanner } from './components/UpdateBanner';
 import { SparksEngine } from './effects/sparksEngine';
 
 const EFFECT_STYLES: Array<{
@@ -185,6 +186,9 @@ export function App() {
           </button>
         </div>
       </header>
+
+      {/* Auto-update banner (shows automatically when a newer release exists) */}
+      <UpdateBanner lang={lang} />
 
       {/* Audio Controls */}
       <section className="flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-[#14161d] p-3.5">

@@ -25,9 +25,20 @@
       "csp": null
     }
   },
+  "plugins": {
+    "updater": {
+      "active": true,
+      "dialog": false,
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZCNzdCN0VGMzMyNjEwN0MKUldSOEVDWXo3N2QzKzZZY0V3cmRsY3NMSG1FWHIwSUZSR3huc1l1OE1tdEthU0QzbFhublVqeVMK",
+      "endpoints": [
+        "https://github.com/onursercanyilmaz/taktak/releases/latest/download/latest.json"
+      ]
+    }
+  },
   "bundle": {
     "active": true,
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
