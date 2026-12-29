@@ -18,6 +18,9 @@ pub struct EngineConfig {
     pub volume: f32,
     pub pitch_variation: f32,
     pub key_up_enabled: bool,
+    pub effects_enabled: bool,
+    pub effect_style: String,
+    pub effect_intensity: f32,
 }
 
 impl Default for EngineConfig {
@@ -28,6 +31,9 @@ impl Default for EngineConfig {
             volume: 0.9,
             pitch_variation: 0.03,
             key_up_enabled: true,
+            effects_enabled: true,
+            effect_style: "fire".to_string(),
+            effect_intensity: 1.0,
         }
     }
 }

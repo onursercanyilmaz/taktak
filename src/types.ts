@@ -1,5 +1,6 @@
 export type KeyPhase = 'down' | 'up';
 export type Language = 'en' | 'tr';
+export type EffectStyle = 'fire' | 'electric' | 'neon' | 'plasma';
 
 export interface SwitchPack {
   id: string;
@@ -23,4 +24,15 @@ export interface EngineConfig {
   volume: number;
   pitchVariation: number;
   keyUpEnabled: boolean;
+  effectsEnabled: boolean;
+  effectStyle: EffectStyle;
+  effectIntensity: number;
+}
+
+export interface SparkPayload {
+  style: EffectStyle;
+  intensity: number;
+  nx: number;
+  ny: number;
+  isSpecial?: boolean;
 }

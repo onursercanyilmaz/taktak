@@ -6,7 +6,7 @@ export function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-const STORAGE_KEY = 'taktak_config_v2';
+const STORAGE_KEY = 'taktak_config_v3';
 
 export const DEFAULT_CONFIG: EngineConfig = {
   enabled: true,
@@ -14,6 +14,9 @@ export const DEFAULT_CONFIG: EngineConfig = {
   volume: 0.9,
   pitchVariation: 0.03,
   keyUpEnabled: true,
+  effectsEnabled: true,
+  effectStyle: 'fire',
+  effectIntensity: 1.0,
 };
 
 function readLocal(): EngineConfig {
@@ -37,7 +40,8 @@ function writeLocal(cfg: EngineConfig): void {
 export async function loadConfig(): Promise<EngineConfig> {
   if (isTauri()) {
     try {
-      return await invoke<EngineConfig>('get_config');
+      const cfg = await invoke<EngineConfig>('get_config');
+      return { ...DEFAULT_CONFIG, ...cfg };
     } catch {
       return readLocal();
     }
@@ -69,11 +73,30 @@ export async function updateConfig(
       if (patch.packId !== undefined) {
         await invoke('set_pack', { packId: patch.packId });
       }
+      if (patch.effectsEnabled !== undefined) {
+        await invoke('set_effects_enabled', { enabled: patch.effectsEnabled });
+      }
+      if (patch.effectStyle !== undefined) {
+        await invoke('set_effect_style', { style: patch.effectStyle });
+      }
+      if (patch.effectIntensity !== undefined) {
+        await invoke('set_effect_intensity', { value: patch.effectIntensity });
+      }
     } catch {
       // keep UI responsive
     }
   }
   return next;
+}
+
+export async function triggerTestSpark(): Promise<void> {
+  if (isTauri()) {
+    try {
+      await invoke('trigger_test_spark');
+    } catch {
+      // ignore
+    }
+  }
 }
 
 export function playKeySound(
