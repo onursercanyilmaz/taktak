@@ -137,8 +137,9 @@ export class SparksEngine {
 
     const w = window.innerWidth || 1280;
     const h = window.innerHeight || 720;
-    const cx = nx * w + (Math.random() - 0.5) * 28;
-    const cy = ny * h + (Math.random() - 0.5) * 18;
+    // Spread bursts smoothly along bottom edge instead of one fixed point
+    const cx = nx * w + (Math.random() - 0.5) * 44;
+    const cy = ny * h + (Math.random() - 0.5) * 14;
     this.comboX = cx;
     this.comboY = cy;
 
@@ -150,26 +151,21 @@ export class SparksEngine {
       const sparkCount = Math.min(20, Math.round((isSpecial ? 16 : 12) * scale));
       for (let i = 0; i < sparkCount; i++) {
         const p = this.alloc();
-        // Wide explosive scatter: 70% wide fan / upward, 30% full 360 fly-off embers
-        const fullScatter = i % 3 === 0;
-        const angle = fullScatter
-          ? Math.random() * Math.PI * 2
-          : -Math.PI / 2 + (Math.random() - 0.5) * 2.75;
-        const speed = (fullScatter
-          ? 240 + Math.random() * 380
-          : 210 + Math.random() * 440) * scale;
+        // Upward left/right fountain fan from bottom edge (never wasted below screen!)
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.3;
+        const speed = (220 + Math.random() * 440) * scale;
         p.active = true;
         p.kind = 'fireSpark';
-        p.x = cx + (Math.random() - 0.5) * 22;
-        p.y = cy + (Math.random() - 0.5) * 14;
+        p.x = cx + (Math.random() - 0.5) * 32;
+        p.y = cy;
         p.vx = Math.cos(angle) * speed;
         p.vy = Math.sin(angle) * speed;
         p.size = (1.1 + Math.random() * 1.8) * Math.min(1.35, scale * 0.92);
-        p.maxLife = 0.36 + Math.random() * 0.56;
+        p.maxLife = 0.42 + Math.random() * 0.56;
         p.life = p.maxLife;
-        p.gravity = fullScatter ? 380 + Math.random() * 200 : 210 + Math.random() * 200;
-        p.drag = 0.935 + Math.random() * 0.035;
-        p.sway = (Math.random() - 0.5) * 140;
+        p.gravity = 280 + Math.random() * 180;
+        p.drag = 0.945 + Math.random() * 0.03;
+        p.sway = (Math.random() - 0.5) * 150;
         p.phase = Math.random() * Math.PI * 2;
         p.color = pick(FIRE_COLORS);
         p.glow = '#f97316';

@@ -30,8 +30,11 @@ fn is_power_key(key: &Key) -> bool {
     matches!(key, Key::Return | Key::Space | Key::Backspace)
 }
 
-/// Returns `(overlay_label, normalized_x, normalized_y)` for whichever monitor currently holds the cursor.
+/// Returns `(overlay_label, normalized_x, normalized_y)` for the bottom-edge fountain strip.
+/// Sparks launch from random horizontal positions along the bottom of the screen
+/// instead of wherever the mouse happens to be parked!
 pub fn resolve_cursor_target(app: &AppHandle) -> (String, f64, f64) {
+    let mut target_label = "sparks-0".to_string();
     if let Ok(monitors) = app.available_monitors() {
         if let Ok(pos) = app.cursor_position() {
             for (idx, mon) in monitors.iter().enumerate() {
@@ -42,17 +45,17 @@ pub fn resolve_cursor_target(app: &AppHandle) -> (String, f64, f64) {
                 let max_x = min_x + size.width as f64;
                 let max_y = min_y + size.height as f64;
                 if pos.x >= min_x && pos.x < max_x && pos.y >= min_y && pos.y < max_y {
-                    let nx = ((pos.x - min_x) / size.width.max(1) as f64).clamp(0.08, 0.92);
-                    let ny = ((pos.y - min_y) / size.height.max(1) as f64).clamp(0.10, 0.90);
-                    return (format!("sparks-{idx}"), nx, ny);
+                    target_label = format!("sparks-{idx}");
+                    break;
                 }
             }
         }
-        if !monitors.is_empty() {
-            return ("sparks-0".to_string(), 0.5, 0.62);
-        }
     }
-    ("sparks-0".to_string(), 0.5, 0.62)
+    // Random bottom-edge X across 10%..90% of screen width, launching upward from bottom edge (ny = 0.88)
+    let mut rng = rand::thread_rng();
+    let nx = rand::Rng::gen_range(&mut rng, 0.10..0.90);
+    let ny = 0.88;
+    (target_label, nx, ny)
 }
 
 pub fn spawn_global_listener(engine: Arc<SoundEngine>, app_handle: AppHandle) {
