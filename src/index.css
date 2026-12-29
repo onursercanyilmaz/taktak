@@ -15,6 +15,13 @@ body {
   background: radial-gradient(circle at top center, #1b1d24 0%, #0e0f12 58%);
 }
 
+html.sparks-overlay,
+body.sparks-overlay,
+body.sparks-overlay #root {
+  background: transparent !important;
+  overflow: hidden !important;
+}
+
 /* Custom sleek range slider */
 input[type="range"].taktak-slider {
   -webkit-appearance: none;

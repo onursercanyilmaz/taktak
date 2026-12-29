@@ -12,6 +12,8 @@ export function SparksOverlay() {
     if (!canvas) return;
 
     // Force transparent page background for click-through desktop overlay
+    document.documentElement.classList.add('sparks-overlay');
+    document.body.classList.add('sparks-overlay');
     document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
     document.body.style.margin = '0';
@@ -26,9 +28,13 @@ export function SparksOverlay() {
       void listen<SparkPayload>('taktak://spark', (event) => {
         const p = event.payload;
         engine.burst(p.nx, p.ny, p.style, p.intensity, p.isSpecial);
-      }).then((fn) => {
-        unlisten = fn;
-      });
+      })
+        .then((fn) => {
+          unlisten = fn;
+        })
+        .catch((err) => {
+          console.error('[taktak] sparks listener failed:', err);
+        });
     }
 
     return () => {

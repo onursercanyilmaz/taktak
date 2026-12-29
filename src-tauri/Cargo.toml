@@ -1,6 +1,6 @@
 [package]
 name = "taktak"
-version = "1.1.1"
+version = "1.1.2"
 description = "Open-source cross-platform mechanical keyboard sound simulator"
 authors = ["TakTak Contributors"]
 edition = "2021"
