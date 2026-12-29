@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <img src="public/preview.png" width="440" alt="TakTak desktop application preview" />
+  <img src="public/demo.gif" width="820" alt="TakTak interactive demo" />
 </p>
 
 ---
