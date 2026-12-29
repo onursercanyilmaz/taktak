@@ -10,9 +10,12 @@ interface Particle {
   life: number;
   maxLife: number;
   gravity: number;
+  drag: number;
+  sway: number;
+  phase: number;
   color: string;
   glow: string;
-  kind: 'ember' | 'spark' | 'ring';
+  kind: 'ember' | 'spark' | 'fireSpark' | 'ring';
 }
 
 interface Bolt {
@@ -65,6 +68,9 @@ export class SparksEngine {
       life: 0,
       maxLife: 0.5,
       gravity: 300,
+      drag: 0.985,
+      sway: 0,
+      phase: 0,
       color: '#fbbf24',
       glow: '#f97316',
       kind: 'ember',
@@ -139,36 +145,47 @@ export class SparksEngine {
     const count = Math.min(34, Math.round((style === 'electric' ? 12 : 16) * scale));
 
     if (style === 'fire') {
-      for (let i = 0; i < count; i++) {
+      const sparkCount = Math.min(36, Math.round((isSpecial ? 26 : 18) * scale));
+      for (let i = 0; i < sparkCount; i++) {
         const p = this.alloc();
-        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.1;
-        const speed = (110 + Math.random() * 280) * scale;
+        // Mostly upward cone with occasional sideways fly-off sparks
+        const wide = i % 5 === 0;
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * (wide ? 2.6 : 1.55);
+        const speed = (wide ? 170 + Math.random() * 260 : 120 + Math.random() * 340) * scale;
         p.active = true;
-        p.kind = 'ember';
-        p.x = cx + (Math.random() - 0.5) * 10;
+        p.kind = 'fireSpark';
+        p.x = cx + (Math.random() - 0.5) * 14;
         p.y = cy + (Math.random() - 0.5) * 6;
         p.vx = Math.cos(angle) * speed;
         p.vy = Math.sin(angle) * speed;
-        p.size = (2.2 + Math.random() * 3.6) * Math.min(1.45, scale * 0.85);
-        p.maxLife = 0.4 + Math.random() * 0.44;
+        p.size = (0.9 + Math.random() * 1.45) * Math.min(1.3, scale * 0.9);
+        p.maxLife = 0.28 + Math.random() * 0.48;
         p.life = p.maxLife;
-        p.gravity = 520 + Math.random() * 180;
+        // Lighter gravity + air drag + gentle flicker sway = natural campfire sparks
+        p.gravity = wide ? 440 + Math.random() * 180 : 190 + Math.random() * 210;
+        p.drag = 0.94 + Math.random() * 0.035;
+        p.sway = (Math.random() - 0.5) * 90;
+        p.phase = Math.random() * Math.PI * 2;
         p.color = pick(FIRE_COLORS);
         p.glow = '#f97316';
       }
-      const ring = this.alloc();
-      ring.active = true;
-      ring.kind = 'ring';
-      ring.x = cx;
-      ring.y = cy;
-      ring.vx = 0;
-      ring.vy = 0;
-      ring.size = 10 * scale;
-      ring.maxLife = 0.22;
-      ring.life = 0.22;
-      ring.gravity = 0;
-      ring.color = '#fbbf24';
-      ring.glow = '#f97316';
+      // Subtle micro-flash core (no bulky ring)
+      const core = this.alloc();
+      core.active = true;
+      core.kind = 'ring';
+      core.x = cx;
+      core.y = cy;
+      core.vx = 0;
+      core.vy = 0;
+      core.size = 3 * scale;
+      core.maxLife = 0.11;
+      core.life = 0.11;
+      core.gravity = 0;
+      core.drag = 1;
+      core.sway = 0;
+      core.phase = 0;
+      core.color = '#fef08a';
+      core.glow = '#f97316';
     } else if (style === 'electric') {
       const boltCount = isSpecial ? 3 : 2;
       for (let b = 0; b < boltCount; b++) {
@@ -340,32 +357,75 @@ export class SparksEngine {
       }
 
       p.vy += p.gravity * dt;
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vx *= 0.985;
+      if (p.kind === 'fireSpark') {
+        const age = p.maxLife - p.life;
+        p.vx += Math.sin(p.phase + age * 16) * p.sway * dt;
+        const dragStep = Math.pow(p.drag, dt * 60);
+        p.vx *= dragStep;
+        p.vy *= dragStep;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
 
-      if (p.kind === 'spark') {
-        ctx.globalAlpha = Math.max(0, t);
-        ctx.strokeStyle = p.color;
-        ctx.lineWidth = p.size * t + 0.6;
+        // Color cools from white-yellow -> gold -> orange -> deep ember red
+        const tailColor = t > 0.72 ? '#f59e0b' : t > 0.42 ? '#ea580c' : '#9a3412';
+        const tipColor = t > 0.78 ? '#fffbeb' : t > 0.5 ? '#fde047' : t > 0.25 ? '#fb923c' : '#dc2626';
+        const trail = 0.036 + 0.02 * t;
+        const tx = p.x - p.vx * trail;
+        const ty = p.y - p.vy * trail;
+
+        ctx.lineCap = 'round';
+        // Soft fiery outer trail
+        ctx.globalAlpha = t * 0.34;
+        ctx.strokeStyle = tailColor;
+        ctx.lineWidth = p.size * 2.5 * Math.max(0.45, t);
         ctx.beginPath();
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - p.vx * 0.028, p.y - p.vy * 0.028);
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(p.x, p.y);
         ctx.stroke();
+
+        // Crisp hot inner spark needle
+        ctx.globalAlpha = Math.min(1, t * 1.15);
+        ctx.strokeStyle = tipColor;
+        ctx.lineWidth = Math.max(0.7, p.size * (0.4 + 0.6 * t));
+        ctx.beginPath();
+        ctx.moveTo(tx + (p.x - tx) * 0.35, ty + (p.y - ty) * 0.35);
+        ctx.lineTo(p.x, p.y);
+        ctx.stroke();
+
+        // Tiny incandescent tip dot
+        ctx.fillStyle = '#fffbeb';
+        ctx.globalAlpha = t * 0.9;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, Math.max(0.55, p.size * 0.58 * t), 0, Math.PI * 2);
+        ctx.fill();
       } else {
-        const r = Math.max(0.7, p.size * t);
-        // Translucent outer halo (zero blur cost)
-        ctx.globalAlpha = t * 0.28;
-        ctx.fillStyle = p.glow;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r * 2.1, 0, Math.PI * 2);
-        ctx.fill();
-        // Hot inner core
-        ctx.globalAlpha = t;
-        ctx.fillStyle = p.color;
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
-        ctx.fill();
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.vx *= 0.985;
+
+        if (p.kind === 'spark') {
+          ctx.globalAlpha = Math.max(0, t);
+          ctx.strokeStyle = p.color;
+          ctx.lineWidth = p.size * t + 0.6;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(p.x - p.vx * 0.028, p.y - p.vy * 0.028);
+          ctx.stroke();
+        } else {
+          const r = Math.max(0.7, p.size * t);
+          // Translucent outer halo (zero blur cost)
+          ctx.globalAlpha = t * 0.28;
+          ctx.fillStyle = p.glow;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r * 2.1, 0, Math.PI * 2);
+          ctx.fill();
+          // Hot inner core
+          ctx.globalAlpha = t;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
     }
     ctx.restore();
