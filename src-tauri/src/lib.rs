@@ -60,9 +60,9 @@ fn create_sparks_overlays(app: &tauri::AppHandle) {
         let my = p.y as f64 / scale;
         let mw = s.width as f64 / scale;
         let mh = s.height as f64 / scale;
-        // Thin bottom strip (~38% of monitor height, resting just above the taskbar):
-        // Cuts DWM/WebView2 alpha compositing cost by ~62% and launches sparks cleanly upward!
-        let strip_h = (mh * 0.38).round().max(260.0);
+        // Lower 65% of monitor height so combo sparks climb dramatically upward
+        // while still saving ~35% DWM compositing vs full-screen overlay.
+        let strip_h = (mh * 0.65).round().max(480.0);
         let strip_y = my + mh - strip_h;
         let label = format!("sparks-{idx}");
 

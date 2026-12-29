@@ -51,10 +51,10 @@ pub fn resolve_cursor_target(app: &AppHandle) -> (String, f64, f64) {
             }
         }
     }
-    // Random bottom-edge X across 10%..90% of screen width, launching upward from bottom edge (ny = 0.88)
+    // Sweep horizontally across 12%..88% of width, launching upward from bottom edge (ny = 0.94)
     let mut rng = rand::thread_rng();
-    let nx = rand::Rng::gen_range(&mut rng, 0.10..0.90);
-    let ny = 0.88;
+    let nx = rand::Rng::gen_range(&mut rng, 0.12..0.88);
+    let ny = 0.94;
     (target_label, nx, ny)
 }
 

@@ -25,9 +25,10 @@ interface Bolt {
   points: Array<{ x: number; y: number }>;
 }
 
-const MAX_PARTICLES = 120;
-const MAX_BOLTS = 8;
-const MIN_FRAME_MS = 25; // ~40 FPS keeps multi-monitor transparent WebView2 overlays silky smooth
+const MAX_PARTICLES = 150;
+const MAX_BOLTS = 10;
+const MIN_FRAME_MS = 24; // ~42 FPS keeps transparent WebView2 overlays silky smooth
+const COMBO_TIMEOUT_MS = 3500; // Matches VS Code / Colab Power Mode thinking window
 const FIRE_COLORS = ['#fff7d6', '#fde047', '#fbbf24', '#fb923c', '#f97316', '#ef4444'];
 const ELECTRIC_COLORS = ['#f0f9ff', '#bae6fd', '#38bdf8', '#60a5fa', '#818cf8'];
 const NEON_COLORS = ['#f472b6', '#c084fc', '#38bdf8', '#34d399', '#facc15', '#fb7185'];
@@ -48,8 +49,6 @@ export class SparksEngine {
   private streak = 0;
   private lastBurstMs = 0;
   private comboAlpha = 0;
-  private comboX = 0.5;
-  private comboY = 0.5;
   private comboStyle: EffectStyle = 'fire';
   private dirty = { x: 0, y: 0, w: 0, h: 0, has: false };
 
@@ -126,7 +125,7 @@ export class SparksEngine {
     isSpecial = false
   ): void {
     const now = performance.now();
-    if (now - this.lastBurstMs < 1400) {
+    if (now - this.lastBurstMs < COMBO_TIMEOUT_MS) {
       this.streak = Math.min(999, this.streak + 1);
     } else {
       this.streak = 1;
@@ -137,38 +136,62 @@ export class SparksEngine {
 
     const w = window.innerWidth || 1280;
     const h = window.innerHeight || 720;
-    // Spread bursts smoothly along bottom edge instead of one fixed point
     const cx = nx * w + (Math.random() - 0.5) * 44;
     const cy = ny * h + (Math.random() - 0.5) * 14;
-    this.comboX = cx;
-    this.comboY = cy;
 
-    const streakBoost = 1 + Math.min(0.75, this.streak * 0.02);
-    const scale = Math.max(0.4, Math.min(2.0, intensity)) * streakBoost * (isSpecial ? 1.28 : 1.0);
-    const count = Math.min(34, Math.round((style === 'electric' ? 12 : 16) * scale));
+    // Power Mode escalation tiers: 1-9 gentle, 10-29 hot, 30-59 fireworks, 60+ MAX POWER
+    const tier = this.streak >= 60 ? 3 : this.streak >= 30 ? 2 : this.streak >= 10 ? 1 : 0;
+    const heightBoost = 1 + Math.min(1.15, this.streak * 0.022);
+    const scale = Math.max(0.45, Math.min(2.1, intensity)) * (1 + tier * 0.18) * (isSpecial ? 1.25 : 1.0);
+    const count = Math.min(28, Math.round((style === 'electric' ? 12 : 14) * scale));
 
     if (style === 'fire') {
-      const sparkCount = Math.min(20, Math.round((isSpecial ? 16 : 12) * scale));
+      const sparkCount = Math.min(26, Math.round((isSpecial ? 18 : 13) * scale));
       for (let i = 0; i < sparkCount; i++) {
         const p = this.alloc();
-        // Upward left/right fountain fan from bottom edge (never wasted below screen!)
-        const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.3;
-        const speed = (220 + Math.random() * 440) * scale;
+        // Upward left/right fountain fan that climbs dramatically HIGHER as combo increases!
+        const angle = -Math.PI / 2 + (Math.random() - 0.5) * (1.8 + tier * 0.25);
+        const speed = (280 + Math.random() * 380) * heightBoost * Math.min(1.35, Math.max(0.6, intensity));
         p.active = true;
         p.kind = 'fireSpark';
-        p.x = cx + (Math.random() - 0.5) * 32;
+        p.x = cx + (Math.random() - 0.5) * (28 + tier * 14);
         p.y = cy;
         p.vx = Math.cos(angle) * speed;
         p.vy = Math.sin(angle) * speed;
-        p.size = (1.1 + Math.random() * 1.8) * Math.min(1.35, scale * 0.92);
-        p.maxLife = 0.42 + Math.random() * 0.56;
+        p.size = (1.1 + Math.random() * 1.9) * Math.min(1.45, 0.9 + tier * 0.12);
+        p.maxLife = (0.48 + Math.random() * 0.58) * (1 + tier * 0.12);
         p.life = p.maxLife;
-        p.gravity = 280 + Math.random() * 180;
-        p.drag = 0.945 + Math.random() * 0.03;
-        p.sway = (Math.random() - 0.5) * 150;
+        p.gravity = 260 + Math.random() * 160;
+        p.drag = 0.955 + Math.random() * 0.025;
+        p.sway = (Math.random() - 0.5) * (120 + tier * 40);
         p.phase = Math.random() * Math.PI * 2;
         p.color = pick(FIRE_COLORS);
         p.glow = '#f97316';
+      }
+      // At high combo (30+), pop a crisp secondary spark burst slightly higher up (firework feel!)
+      if (tier >= 2) {
+        const popX = cx + (Math.random() - 0.5) * 160;
+        const popY = Math.max(60, cy - (180 + Math.random() * 180));
+        for (let i = 0; i < 8; i++) {
+          const p = this.alloc();
+          const a = (Math.PI * 2 * i) / 8 + (Math.random() - 0.5) * 0.35;
+          const sp = 140 + Math.random() * 180;
+          p.active = true;
+          p.kind = 'fireSpark';
+          p.x = popX;
+          p.y = popY;
+          p.vx = Math.cos(a) * sp;
+          p.vy = Math.sin(a) * sp;
+          p.size = 1.4;
+          p.maxLife = 0.36 + Math.random() * 0.24;
+          p.life = p.maxLife;
+          p.gravity = 180;
+          p.drag = 0.94;
+          p.sway = 0;
+          p.phase = 0;
+          p.color = '#fffbeb';
+          p.glow = '#f59e0b';
+        }
       }
       // Subtle micro-flash core (no bulky ring)
       const core = this.alloc();
@@ -438,34 +461,69 @@ export class SparksEngine {
     }
     ctx.restore();
 
-    // Subtle floating combo badge when streak >= 5
+    // Classic Power Mode HUD: fixed corner combo counter + shrinking timer bar (never jumps wildly!)
     const idleMs = performance.now() - this.lastBurstMs;
-    if (this.streak >= 5 && idleMs < 1300) {
-      this.comboAlpha = Math.max(0, 1 - idleMs / 1300);
+    if (this.streak >= 3 && idleMs < COMBO_TIMEOUT_MS) {
+      const remaining = Math.max(0, 1 - idleMs / COMBO_TIMEOUT_MS);
+      this.comboAlpha = Math.min(1, remaining * 3);
       alive = true;
-      const bx = this.comboX + 18;
-      const by = Math.max(28, this.comboY - 22 - (1 - this.comboAlpha) * 14);
-      expand(bx, by, 68);
-      ctx.save();
-      ctx.globalAlpha = this.comboAlpha * 0.92;
-      ctx.font = '800 18px system-ui, -apple-system, sans-serif';
-      const badge =
+
+      const panelW = 156;
+      const panelH = 54;
+      const px = Math.max(24, w - panelW - 28);
+      const py = Math.max(24, h - panelH - 58);
+      expand(px, py, 20);
+      expand(px + panelW, py + panelH, 20);
+
+      const accent =
         this.comboStyle === 'electric'
-          ? `⚡ x${this.streak}`
-          : this.comboStyle === 'neon'
-          ? `✨ x${this.streak}`
-          : this.comboStyle === 'plasma'
-          ? `◈ x${this.streak}`
-          : `🔥 x${this.streak}`;
-      ctx.fillStyle =
-        this.comboStyle === 'electric'
-          ? '#7dd3fc'
+          ? '#38bdf8'
           : this.comboStyle === 'neon'
           ? '#f472b6'
           : this.comboStyle === 'plasma'
-          ? '#6ee7b7'
+          ? '#34d399'
+          : this.streak >= 60
+          ? '#ef4444'
+          : this.streak >= 30
+          ? '#fb923c'
           : '#fbbf24';
-      ctx.fillText(badge, bx, by);
+
+      ctx.save();
+      ctx.globalAlpha = this.comboAlpha * 0.9;
+      ctx.fillStyle = 'rgba(14, 15, 20, 0.72)';
+      ctx.fillRect(px, py, panelW, panelH);
+
+      // Power label
+      const powerLabel =
+        this.streak >= 60
+          ? 'MAX POWER!'
+          : this.streak >= 30
+          ? 'MANY POWER'
+          : this.streak >= 10
+          ? 'SOME POWER'
+          : 'COMBO';
+      ctx.font = '700 10px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#a1a1aa';
+      ctx.fillText(powerLabel, px + 12, py + 17);
+
+      // Big combo number
+      const icon =
+        this.comboStyle === 'electric'
+          ? '⚡'
+          : this.comboStyle === 'neon'
+          ? '✨'
+          : this.comboStyle === 'plasma'
+          ? '◈'
+          : '🔥';
+      ctx.font = '900 22px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = accent;
+      ctx.fillText(`${icon} x${this.streak}`, px + 12, py + 41);
+
+      // Shrinking combo decay bar
+      ctx.fillStyle = 'rgba(255,255,255,0.12)';
+      ctx.fillRect(px, py + panelH - 4, panelW, 4);
+      ctx.fillStyle = accent;
+      ctx.fillRect(px, py + panelH - 4, panelW * remaining, 4);
       ctx.restore();
     }
 
