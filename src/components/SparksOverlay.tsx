@@ -26,15 +26,19 @@ export function SparksOverlay() {
 
     let unlisten: (() => void) | undefined;
     if (isTauri()) {
-      const myLabel = getCurrentWindow().label;
+      const win = getCurrentWindow();
+      const myLabel = win.label;
       void listen<SparkPayload>('taktak://spark', (event) => {
         const p = event.payload;
         // Strict per-monitor guard so sparks ONLY appear on the cursor's monitor
         if (p.target && p.target !== myLabel) return;
         engine.burst(p.nx, p.ny, p.style, p.intensity, p.isSpecial);
       })
-        .then((fn) => {
+        .then(async (fn) => {
           unlisten = fn;
+          // Show overlay only AFTER transparency & listener are ready (prevents white flash)
+          await win.setIgnoreCursorEvents(true).catch(() => {});
+          await win.show().catch(() => {});
         })
         .catch((err) => {
           console.error('[taktak] sparks listener failed:', err);

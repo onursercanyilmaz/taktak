@@ -44,7 +44,7 @@ fn create_sparks_overlays(app: &tauri::AppHandle) {
         .resizable(false)
         .focused(false)
         .focusable(false)
-        .visible(true)
+        .visible(false)
         .build()
         {
             let _ = win.set_ignore_cursor_events(true);
@@ -82,7 +82,7 @@ fn create_sparks_overlays(app: &tauri::AppHandle) {
         .resizable(false)
         .focused(false)
         .focusable(false)
-        .visible(true)
+        .visible(false)
         .build()
         {
             let _ = win.set_ignore_cursor_events(true);
