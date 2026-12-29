@@ -25,9 +25,9 @@ interface Bolt {
   points: Array<{ x: number; y: number }>;
 }
 
-const MAX_PARTICLES = 220;
-const MAX_BOLTS = 12;
-const MIN_FRAME_MS = 20; // ~48 FPS cap keeps CPU/GPU ultra smooth on multi-monitor overlays
+const MAX_PARTICLES = 120;
+const MAX_BOLTS = 8;
+const MIN_FRAME_MS = 25; // ~40 FPS keeps multi-monitor transparent WebView2 overlays silky smooth
 const FIRE_COLORS = ['#fff7d6', '#fde047', '#fbbf24', '#fb923c', '#f97316', '#ef4444'];
 const ELECTRIC_COLORS = ['#f0f9ff', '#bae6fd', '#38bdf8', '#60a5fa', '#818cf8'];
 const NEON_COLORS = ['#f472b6', '#c084fc', '#38bdf8', '#34d399', '#facc15', '#fb7185'];
@@ -51,6 +51,7 @@ export class SparksEngine {
   private comboX = 0.5;
   private comboY = 0.5;
   private comboStyle: EffectStyle = 'fire';
+  private dirty = { x: 0, y: 0, w: 0, h: 0, has: false };
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -146,7 +147,7 @@ export class SparksEngine {
     const count = Math.min(34, Math.round((style === 'electric' ? 12 : 16) * scale));
 
     if (style === 'fire') {
-      const sparkCount = Math.min(34, Math.round((isSpecial ? 26 : 19) * scale));
+      const sparkCount = Math.min(20, Math.round((isSpecial ? 16 : 12) * scale));
       for (let i = 0; i < sparkCount; i++) {
         const p = this.alloc();
         // Wide explosive scatter: 70% wide fan / upward, 30% full 360 fly-off embers
@@ -301,14 +302,25 @@ export class SparksEngine {
     const w = window.innerWidth || 1280;
     const h = window.innerHeight || 720;
     const ctx = this.ctx;
-    ctx.clearRect(0, 0, w, h);
+    if (this.dirty.has) {
+      ctx.clearRect(this.dirty.x, this.dirty.y, this.dirty.w, this.dirty.h);
+    } else {
+      ctx.clearRect(0, 0, w, h);
+    }
+
+    let minX = w, minY = h, maxX = 0, maxY = 0;
+    const expand = (x: number, y: number, pad: number) => {
+      if (x - pad < minX) minX = x - pad;
+      if (y - pad < minY) minY = y - pad;
+      if (x + pad > maxX) maxX = x + pad;
+      if (y + pad > maxY) maxY = y + pad;
+    };
 
     let alive = false;
 
-    // Fast dual-pass additive lightning bolts (no expensive shadowBlur!)
+    // Fast source-over lightning bolts (avoids expensive DWM 'lighter' compositing on transparent WebView2)
     if (this.bolts.length > 0) {
       ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       for (let i = this.bolts.length - 1; i >= 0; i--) {
@@ -323,15 +335,14 @@ export class SparksEngine {
         ctx.beginPath();
         for (let k = 0; k < b.points.length; k++) {
           const pt = b.points[k];
+          expand(pt.x, pt.y, 12);
           if (k === 0) ctx.moveTo(pt.x, pt.y);
           else ctx.lineTo(pt.x, pt.y);
         }
-        // Soft outer glow stroke
         ctx.strokeStyle = '#38bdf8';
-        ctx.globalAlpha = alpha * 0.32;
-        ctx.lineWidth = 6 * alpha + 1;
+        ctx.globalAlpha = alpha * 0.35;
+        ctx.lineWidth = 5 * alpha + 1;
         ctx.stroke();
-        // Crisp inner white-hot bolt
         ctx.strokeStyle = b.color;
         ctx.globalAlpha = alpha * 0.95;
         ctx.lineWidth = 2.0 * alpha + 0.5;
@@ -340,9 +351,8 @@ export class SparksEngine {
       ctx.restore();
     }
 
-    // Fast additive particles with fake halo circle (10x faster than shadowBlur)
+    // Fast source-over particles with dirty-rect tracking
     ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < MAX_PARTICLES; i++) {
       const p = this.particles[i];
       if (!p.active) continue;
@@ -356,6 +366,7 @@ export class SparksEngine {
 
       if (p.kind === 'ring') {
         const radius = p.size + (1 - t) * 42;
+        expand(p.x, p.y, radius + 6);
         ctx.globalAlpha = t * 0.65;
         ctx.strokeStyle = p.color;
         ctx.lineWidth = 2.2 * t;
@@ -375,16 +386,17 @@ export class SparksEngine {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
 
-        // Color cools from white-yellow -> gold -> orange -> deep ember red
         const tailColor = t > 0.7 ? '#f59e0b' : t > 0.38 ? '#ea580c' : '#9a3412';
         const tipColor = t > 0.72 ? '#fffbeb' : t > 0.45 ? '#fde047' : '#fb923c';
         const trail = 0.044 + 0.024 * t;
         const tx = p.x - p.vx * trail;
         const ty = p.y - p.vy * trail;
 
+        expand(p.x, p.y, 12);
+        expand(tx, ty, 12);
+
         ctx.lineCap = 'round';
-        // Fast 2-stroke fiery trail (33% fewer draw calls than 3-pass)
-        ctx.globalAlpha = t * 0.42;
+        ctx.globalAlpha = t * 0.45;
         ctx.strokeStyle = tailColor;
         ctx.lineWidth = p.size * 2.2 * Math.max(0.5, t);
         ctx.beginPath();
@@ -394,7 +406,7 @@ export class SparksEngine {
 
         ctx.globalAlpha = Math.min(1, t * 1.15);
         ctx.strokeStyle = tipColor;
-        ctx.lineWidth = Math.max(0.85, p.size * (0.45 + 0.55 * t));
+        ctx.lineWidth = Math.max(0.9, p.size * (0.45 + 0.55 * t));
         ctx.beginPath();
         ctx.moveTo(tx + (p.x - tx) * 0.4, ty + (p.y - ty) * 0.4);
         ctx.lineTo(p.x, p.y);
@@ -403,6 +415,7 @@ export class SparksEngine {
         p.x += p.vx * dt;
         p.y += p.vy * dt;
         p.vx *= 0.985;
+        expand(p.x, p.y, 16);
 
         if (p.kind === 'spark') {
           ctx.globalAlpha = Math.max(0, t);
@@ -414,13 +427,11 @@ export class SparksEngine {
           ctx.stroke();
         } else {
           const r = Math.max(0.7, p.size * t);
-          // Translucent outer halo (zero blur cost)
-          ctx.globalAlpha = t * 0.28;
+          ctx.globalAlpha = t * 0.30;
           ctx.fillStyle = p.glow;
           ctx.beginPath();
-          ctx.arc(p.x, p.y, r * 2.1, 0, Math.PI * 2);
+          ctx.arc(p.x, p.y, r * 2.0, 0, Math.PI * 2);
           ctx.fill();
-          // Hot inner core
           ctx.globalAlpha = t;
           ctx.fillStyle = p.color;
           ctx.beginPath();
@@ -436,6 +447,9 @@ export class SparksEngine {
     if (this.streak >= 5 && idleMs < 1300) {
       this.comboAlpha = Math.max(0, 1 - idleMs / 1300);
       alive = true;
+      const bx = this.comboX + 18;
+      const by = Math.max(28, this.comboY - 22 - (1 - this.comboAlpha) * 14);
+      expand(bx, by, 68);
       ctx.save();
       ctx.globalAlpha = this.comboAlpha * 0.92;
       ctx.font = '800 18px system-ui, -apple-system, sans-serif';
@@ -455,18 +469,28 @@ export class SparksEngine {
           : this.comboStyle === 'plasma'
           ? '#6ee7b7'
           : '#fbbf24';
-      ctx.fillText(
-        badge,
-        this.comboX + 18,
-        Math.max(28, this.comboY - 22 - (1 - this.comboAlpha) * 14)
-      );
+      ctx.fillText(badge, bx, by);
       ctx.restore();
     }
 
     if (alive) {
+      if (maxX > minX && maxY > minY) {
+        const dx = Math.max(0, Math.floor(minX));
+        const dy = Math.max(0, Math.floor(minY));
+        this.dirty = {
+          x: dx,
+          y: dy,
+          w: Math.min(w - dx, Math.ceil(maxX - dx) + 2),
+          h: Math.min(h - dy, Math.ceil(maxY - dy) + 2),
+          has: true,
+        };
+      } else {
+        this.dirty.has = false;
+      }
       this.rafId = requestAnimationFrame(this.loop);
     } else {
       this.rafId = null;
+      this.dirty.has = false;
       ctx.clearRect(0, 0, w, h);
     }
   };

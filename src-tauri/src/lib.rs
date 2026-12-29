@@ -169,6 +169,7 @@ fn trigger_test_spark(app: tauri::AppHandle, state: State<'_, AppState>) {
         label.as_str(),
         "taktak://spark",
         listener::SparkPayload {
+            target: label.clone(),
             style,
             intensity,
             nx,

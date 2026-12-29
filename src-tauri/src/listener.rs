@@ -10,6 +10,7 @@ use tauri::{AppHandle, Emitter};
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SparkPayload {
+    pub target: String,
     pub style: String,
     pub intensity: f32,
     /// Normalized cursor position (0.0..1.0) on the target monitor.
@@ -85,13 +86,14 @@ pub fn spawn_global_listener(engine: Arc<SoundEngine>, app_handle: AppHandle) {
                                 cfg.effect_intensity,
                             )
                         };
-                        if fx_on && now.duration_since(last_spark) >= Duration::from_millis(36) {
+                        if fx_on && now.duration_since(last_spark) >= Duration::from_millis(55) {
                             last_spark = now;
                             let (label, nx, ny) = resolve_cursor_target(&app_handle);
                             let _ = app_handle.emit_to(
                                 label.as_str(),
                                 "taktak://spark",
                                 SparkPayload {
+                                    target: label.clone(),
                                     style,
                                     intensity,
                                     nx,

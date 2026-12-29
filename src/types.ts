@@ -30,6 +30,7 @@ export interface EngineConfig {
 }
 
 export interface SparkPayload {
+  target?: string;
   style: EffectStyle;
   intensity: number;
   nx: number;
